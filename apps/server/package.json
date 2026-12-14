@@ -1,0 +1,17 @@
+{
+  "name": "@factory/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@factory/contracts": "workspace:*",
+    "@factory/persistence": "workspace:*",
+    "@factory/workflow": "workspace:*",
+    "@factory/coordinator": "workspace:*",
+    "@factory/worktrees": "workspace:*",
+    "@factory/claude-adapter": "workspace:*"
+  },
+  "scripts": {
+    "build": "esbuild src/index.ts --bundle --platform=node --format=esm --outfile=../../dist/server.js"
+  }
+}

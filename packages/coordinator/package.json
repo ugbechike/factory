@@ -1,0 +1,14 @@
+{
+  "name": "@factory/coordinator",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@factory/contracts": "workspace:*",
+    "@factory/workflow": "workspace:*",
+    "@factory/worktrees": "workspace:*"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

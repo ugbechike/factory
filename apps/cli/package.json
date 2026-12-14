@@ -1,0 +1,17 @@
+{
+  "name": "@factory/cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@factory/claude-adapter": "workspace:*",
+    "@factory/contracts": "workspace:*",
+    "@factory/coordinator": "workspace:*",
+    "@factory/persistence": "workspace:*",
+    "@factory/workflow": "workspace:*",
+    "@factory/worktrees": "workspace:*"
+  },
+  "scripts": {
+    "build": "esbuild src/main.ts --bundle --platform=node --format=esm --outfile=../../dist/factory.js --banner:js=\"#!/usr/bin/env node\""
+  }
+}

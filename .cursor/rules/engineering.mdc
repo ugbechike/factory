@@ -1,0 +1,6 @@
+---
+description: Factory engineering standards
+alwaysApply: true
+---
+
+Read and follow AGENTS.md at the repository root. It is the only copy of the engineering rules. Do not restate those rules elsewhere.
