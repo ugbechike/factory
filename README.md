@@ -40,7 +40,7 @@ State for each repository lives under `~/.factory/projects`, outside this git re
 
 ## Limits in this version
 
-- Claude Code must already be logged in. An expired OAuth token stops execution. Factory does not switch models to hide that.
+- Claude Code must already be logged in. An expired OAuth token stops execution. Factory does not switch models or impose a spending cap. Stages inherit Claude's model unless a project or batch setting names one.
 - Linear discovery uses the Linear MCP server already configured for Claude Code. If it is not connected, `factory pick` reports that and does not invent tickets.
 - Draft pull requests use `gh`. Factory never merges and never posts comments.
 - There is no database. The server binds to `127.0.0.1` and requires a bearer token.

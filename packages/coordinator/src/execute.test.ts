@@ -34,9 +34,16 @@ function harness(review: "ok" | "missing") {
     calls.push(call);
     const mode: string = call.permissionMode;
     if (mode === "bypassPermissions") throw new Error("permissions bypassed");
-    if (call.role === "plan-reviewer" && call.model !== "opus") throw new Error("substituted model");
+    if (call.role === "plan-reviewer" && call.model !== "opus")
+      throw new Error("substituted model");
     if (review === "missing" && call.role === "plan-reviewer") {
-      return { ok: false, modelMissing: true, sessionId: call.sessionId, model: call.model, text: "Unknown model" };
+      return {
+        ok: false,
+        modelMissing: true,
+        sessionId: call.sessionId,
+        model: call.model,
+        text: "Unknown model",
+      };
     }
     const structured =
       call.role === "planner"
@@ -46,7 +53,15 @@ function harness(review: "ok" | "missing") {
           : { summary: "implemented" };
     return { ok: true, sessionId: call.sessionId, model: call.model, text: "ok", structured };
   };
-  return { calls, claude, merged, prCount: () => prs, countPr: () => { prs += 1; } };
+  return {
+    calls,
+    claude,
+    merged,
+    prCount: () => prs,
+    countPr: () => {
+      prs += 1;
+    },
+  };
 }
 
 test("an approved plan runs one fresh-review lifecycle on a disposable repo", async () => {
@@ -55,11 +70,16 @@ test("an approved plan runs one fresh-review lifecycle on a disposable repo", as
   const now = () => new Date((clock.n += 1000)).toISOString();
   const tool = harness("ok");
   let state = emptyProject({ projectId: "p1", root: repo, baseBranch: "main", now: now() });
-  state = propose(state, [{ id: "LIN-1", title: "Fix login", priority: 1, blockedBy: [], touches: ["src/login.ts"] }], {
-    baseBranch: "main",
-    existingBranches: ["main"],
-    externalTouches: [],
-  }, now());
+  state = propose(
+    state,
+    [{ id: "LIN-1", title: "Fix login", priority: 1, blockedBy: [], touches: ["src/login.ts"] }],
+    {
+      baseBranch: "main",
+      existingBranches: ["main"],
+      externalTouches: [],
+    },
+    now(),
+  );
   expect(state.tickets).toHaveLength(0);
   state = approveBatch(state, state.proposal?.id ?? "", now());
   expect(state.tickets[0]?.stage).toBe("planning");
@@ -72,7 +92,13 @@ test("an approved plan runs one fresh-review lifecycle on a disposable repo", as
 
   const deps = {
     now,
-    models: { implement: "sonnet", review: "opus", reviewAvailable: true },
+    models: {
+      discovery: "sonnet",
+      planning: "sonnet",
+      plan_review: "opus",
+      implementation: "sonnet",
+      code_review: "opus",
+    },
     claude: tool.claude,
     verify: async () => ({ passed: true, summary: "pnpm test passed" }),
     openDraftPr: async (input: { cwd: string; base: string; head: string; title: string }) => {
@@ -81,7 +107,12 @@ test("an approved plan runs one fresh-review lifecycle on a disposable repo", as
       expect(input.head).toBe("factory/LIN-1");
       return { url: "https://example.test/12", number: 12 };
     },
-    inspect: async (root: string) => ({ ...(await inspectRepo(root)), openPrs: [], mergedPrs: tool.merged, livePids: [] }),
+    inspect: async (root: string) => ({
+      ...(await inspectRepo(root)),
+      openPrs: [],
+      mergedPrs: tool.merged,
+      livePids: [],
+    }),
   };
 
   state = await executeTick(state, deps);
@@ -127,15 +158,30 @@ test("a missing review model is not replaced with the implement model", async ()
   state = approveBatch(state, state.proposal?.id ?? "", now());
   const deps = {
     now,
-    models: { implement: "sonnet", review: "opus", reviewAvailable: true },
+    models: {
+      discovery: "sonnet",
+      planning: "sonnet",
+      plan_review: "opus",
+      implementation: "sonnet",
+      code_review: "opus",
+    },
     claude: tool.claude,
     verify: async () => ({ passed: true, summary: "ok" }),
-    openDraftPr: async () => { throw new Error("no pr"); },
-    inspect: async (root: string) => ({ ...(await inspectRepo(root)), openPrs: [], mergedPrs: [], livePids: [] }),
+    openDraftPr: async () => {
+      throw new Error("no pr");
+    },
+    inspect: async (root: string) => ({
+      ...(await inspectRepo(root)),
+      openPrs: [],
+      mergedPrs: [],
+      livePids: [],
+    }),
   };
   state = await executeTick(state, deps);
   state = await executeTick(state, deps);
   expect(state.tickets[0]?.attention?.reason).toBe("model_unavailable");
   expect(tool.calls.filter((call) => call.role === "plan-reviewer")).toHaveLength(1);
-  expect(tool.calls.some((call) => call.role === "plan-reviewer" && call.model === "sonnet")).toBe(false);
+  expect(tool.calls.some((call) => call.role === "plan-reviewer" && call.model === "sonnet")).toBe(
+    false,
+  );
 });

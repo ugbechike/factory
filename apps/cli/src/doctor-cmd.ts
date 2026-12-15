@@ -10,7 +10,6 @@ import {
   type CommandOutput,
   type DoctorCheck,
 } from "@factory/claude-adapter";
-import { loadConfig } from "@factory/persistence";
 import { readLinearMcp } from "./mcp-linear.ts";
 
 const defaultRun = promisify(execFile);
@@ -23,7 +22,7 @@ export type CommandRunner = (
 
 type DoctorIo = {
   run?: CommandRunner;
-  config?: { reviewModel: string };
+  checkModels?: boolean;
   log?: (line: string) => void;
   skillsInstalled?: () => Promise<boolean>;
 };
@@ -34,7 +33,6 @@ export async function doctorCommand(
   const run =
     io.run ??
     ((command, args, options) => defaultRun(command, args, { encoding: "utf8", ...options }));
-  const model = io.config?.reviewModel ?? loadConfig().reviewModel;
   const log = io.log ?? ((line: string) => console.log(line));
   const report = await runDoctor({
     claudeVersion: async () => {
@@ -42,8 +40,10 @@ export async function doctorCommand(
       return result.failed ? "" : (result.stdout ?? "").trim();
     },
     authStatus: async () => readClaudeLogin(await capture(run, "claude", ["auth", "status"])),
-    reviewModel: async () =>
-      readReviewProbe(model, await capture(run, "claude", reviewArgs(model), 60_000)),
+    modelAccess: async () =>
+      io.checkModels
+        ? liveModelAccess(run)
+        : { verified: false, ok: true, detail: "Model access is not verified." },
     ghAuth: async () => github(await capture(run, "gh", ["auth", "status"])),
     linear: async () => linear(await capture(run, "claude", ["mcp", "list"])),
     skillsInstalled: io.skillsInstalled ?? defaultSkills,
@@ -55,21 +55,28 @@ export async function doctorCommand(
   return report;
 }
 
-function reviewArgs(model: string): string[] {
-  return [
-    "--print",
-    "--output-format",
-    "json",
-    "--model",
-    model,
-    "--permission-mode",
-    "plan",
-    "--tools",
-    "",
-    "--max-budget-usd",
-    "0.05",
-    "Reply with the single word ready",
-  ];
+async function liveModelAccess(run: CommandRunner) {
+  const result = await capture(
+    run,
+    "claude",
+    [
+      "--print",
+      "--output-format",
+      "json",
+      "--permission-mode",
+      "plan",
+      "--tools",
+      "",
+      "Reply with the single word ready",
+    ],
+    60_000,
+  );
+  const probe = readReviewProbe("inherit", result);
+  return {
+    verified: true,
+    ok: probe.ok,
+    detail: probe.ok ? "Model access probe succeeded." : probe.detail,
+  };
 }
 
 async function capture(

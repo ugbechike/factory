@@ -1,14 +1,27 @@
-import type { BatchItem, ProjectState } from "@factory/contracts";
+import type { BatchItem, ProjectState, StageModels } from "@factory/contracts";
 import { createTicket } from "@factory/workflow";
 import { transition } from "@factory/workflow";
 import { recommend, type GraphNode, type RepoContext } from "./graph.ts";
 
-export function propose(state: ProjectState, discovered: GraphNode[], context: RepoContext, now: string): ProjectState {
+export function propose(
+  state: ProjectState,
+  discovered: GraphNode[],
+  context: RepoContext,
+  now: string,
+  models?: StageModels,
+): ProjectState {
   const batch = recommend(discovered, context);
   return {
     ...state,
     updatedAt: now,
-    proposal: { id: `batch-${now}`, createdAt: now, items: batch.items, order: batch.order, approved: false },
+    proposal: {
+      id: `batch-${now}`,
+      createdAt: now,
+      items: batch.items,
+      order: batch.order,
+      approved: false,
+      ...(models ? { models } : {}),
+    },
   };
 }
 
@@ -39,7 +52,13 @@ function mergeTickets(state: ProjectState, items: BatchItem[], now: string) {
 
 function ticketFromItem(item: BatchItem, now: string) {
   const ticket = {
-    ...createTicket({ id: item.id, title: item.title, priority: item.priority, blockedBy: item.blockedBy, now }),
+    ...createTicket({
+      id: item.id,
+      title: item.title,
+      priority: item.priority,
+      blockedBy: item.blockedBy,
+      now,
+    }),
     branchPlan: {
       strategy: item.kind === "stackable" ? ("stacked" as const) : ("independent" as const),
       parentBranch: item.parentBranch,
@@ -48,6 +67,7 @@ function ticketFromItem(item: BatchItem, now: string) {
       approved: item.dispatch,
     },
   };
-  if (!item.dispatch) return { ...ticket, attention: { reason: "blocker" as const, detail: item.reason } };
+  if (!item.dispatch)
+    return { ...ticket, attention: { reason: "blocker" as const, detail: item.reason } };
   return transition(ticket, { type: "dispatch" }, now);
 }

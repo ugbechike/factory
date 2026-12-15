@@ -42,4 +42,14 @@ test("an unknown model is reported and not treated as success", () => {
   );
   expect(parsed.ok).toBe(false);
   expect(parsed.modelMissing).toBe(true);
+  const rejected = parseClaudeOutput(
+    JSON.stringify({
+      type: "result",
+      is_error: true,
+      result: "The model opus is not available on your deployment.",
+      session_id: "abc",
+    }),
+  );
+  expect(rejected.modelMissing).toBe(true);
+  expect(rejected.ok).toBe(false);
 });

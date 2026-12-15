@@ -3,9 +3,14 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-export type FactoryConfig = { implementModel: string; reviewModel: string; port: number };
-
-const DEFAULTS: FactoryConfig = { implementModel: "sonnet", reviewModel: "opus", port: 4317 };
+export type FactoryConfig = {
+  implementModel?: string;
+  reviewModel?: string;
+  models?: Partial<
+    Record<"discovery" | "planning" | "plan_review" | "implementation" | "code_review", string>
+  >;
+  port: number;
+};
 
 export function factoryHome(): string {
   return process.env.FACTORY_HOME ?? join(homedir(), ".factory");
@@ -13,12 +18,13 @@ export function factoryHome(): string {
 
 export function loadConfig(home = factoryHome()): FactoryConfig {
   const file = join(home, "config.json");
-  if (!existsSync(file)) return { ...DEFAULTS };
+  if (!existsSync(file)) return { port: 4317 };
   const parsed = JSON.parse(readFileSync(file, "utf8")) as Partial<FactoryConfig>;
   return {
-    implementModel: parsed.implementModel || DEFAULTS.implementModel,
-    reviewModel: parsed.reviewModel || DEFAULTS.reviewModel,
-    port: parsed.port || DEFAULTS.port,
+    port: parsed.port || 4317,
+    ...(parsed.implementModel ? { implementModel: parsed.implementModel } : {}),
+    ...(parsed.reviewModel ? { reviewModel: parsed.reviewModel } : {}),
+    ...(parsed.models ? { models: parsed.models } : {}),
   };
 }
 

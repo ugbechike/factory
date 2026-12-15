@@ -21,8 +21,25 @@ test("print-mode args keep permissions and pin the model and session", () => {
   expect(args).toContain(session);
   expect(args).toContain("--permission-mode");
   expect(args[args.indexOf("--permission-mode") + 1]).toBe("plan");
-  expect(args.join(" ")).not.toMatch(/dangerously-skip-permissions|bypassPermissions|fallback-model/);
+  expect(args.join(" ")).not.toMatch(
+    /dangerously-skip-permissions|bypassPermissions|fallback-model/,
+  );
   expect(args).toContain("--json-schema");
+});
+
+test("an inherited model omits --model and any spending cap", () => {
+  const args = buildClaudeArgs({
+    prompt: "Plan the ticket.",
+    model: "inherit",
+    sessionId: session,
+    permissionMode: "plan",
+    tools: ["Read"],
+  });
+  expect(args).not.toContain("--model");
+  expect(args).not.toContain("--max-budget-usd");
+  expect(args.join(" ")).not.toMatch(
+    /dangerously-skip-permissions|bypassPermissions|fallback-model/,
+  );
 });
 
 test("bypass permissions is rejected before spawn", () => {

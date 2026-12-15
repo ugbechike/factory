@@ -2,7 +2,20 @@ import { useEffect, useState } from "react";
 import { act, approveBatch, listProjects, loadProject, type ProjectState } from "./api.ts";
 import { Detail } from "./Detail.tsx";
 
-const STAGES = ["selected", "planning", "plan_review", "awaiting_approval", "implementation", "verification", "code_review", "resolve_findings", "awaiting_verification", "draft_pr", "pr_monitoring", "merged"];
+const STAGES = [
+  "selected",
+  "planning",
+  "plan_review",
+  "awaiting_approval",
+  "implementation",
+  "verification",
+  "code_review",
+  "resolve_findings",
+  "awaiting_verification",
+  "draft_pr",
+  "pr_monitoring",
+  "merged",
+];
 
 export function App() {
   const [projects, setProjects] = useState<{ projectId: string; root: string }[]>([]);
@@ -19,7 +32,13 @@ export function App() {
     if (!nextId) return;
     const loaded = await loadProject(nextId);
     setState(loaded);
-    setSelected((current) => current || loaded.tickets.find((ticket) => ticket.attention)?.id || loaded.tickets[0]?.id || "");
+    setSelected(
+      (current) =>
+        current ||
+        loaded.tickets.find((ticket) => ticket.attention)?.id ||
+        loaded.tickets[0]?.id ||
+        "",
+    );
   }
 
   useEffect(() => {
@@ -34,11 +53,37 @@ export function App() {
       <section>
         <h1>Needs you</h1>
         {error ? <p>{error}</p> : null}
-        <label>Project <select value={projectId} onChange={(event) => setProjectId(event.target.value)}>{projects.map((project) => <option key={project.projectId} value={project.projectId}>{project.root}</option>)}</select></label>
-        {state?.tickets.filter((item) => item.attention || item.stage === "awaiting_approval" || item.stage === "awaiting_verification").map((item) => (
-          <button className="ticket attention" key={item.id} onClick={() => setSelected(item.id)}>{item.id}: {item.attention?.detail || item.stage}</button>
-        ))}
-        {state?.proposal && !state.proposal.approved ? <button onClick={() => approveBatch(state.projectId, state.proposal?.id ?? "").then(() => refresh())}>Approve batch</button> : null}
+        <label>
+          Project{" "}
+          <select value={projectId} onChange={(event) => setProjectId(event.target.value)}>
+            {projects.map((project) => (
+              <option key={project.projectId} value={project.projectId}>
+                {project.root}
+              </option>
+            ))}
+          </select>
+        </label>
+        {state?.tickets
+          .filter(
+            (item) =>
+              item.attention ||
+              item.stage === "awaiting_approval" ||
+              item.stage === "awaiting_verification",
+          )
+          .map((item) => (
+            <button className="ticket attention" key={item.id} onClick={() => setSelected(item.id)}>
+              {item.id}: {item.attention?.detail || item.stage}
+            </button>
+          ))}
+        {state?.proposal && !state.proposal.approved ? (
+          <button
+            onClick={() =>
+              approveBatch(state.projectId, state.proposal?.id ?? "").then(() => refresh())
+            }
+          >
+            Approve batch
+          </button>
+        ) : null}
         <Graph state={state} />
       </section>
       <section>
@@ -46,13 +91,25 @@ export function App() {
         {STAGES.map((stage) => (
           <div className="stage" key={stage}>
             <strong>{stage}</strong>
-            {state?.tickets.filter((item) => item.stage === stage).map((item) => (
-              <button className={item.id === selected ? "ticket active" : "ticket"} key={item.id} onClick={() => setSelected(item.id)}>{item.paused ? "paused " : ""}{item.title}</button>
-            ))}
+            {state?.tickets
+              .filter((item) => item.stage === stage)
+              .map((item) => (
+                <button
+                  className={item.id === selected ? "ticket active" : "ticket"}
+                  key={item.id}
+                  onClick={() => setSelected(item.id)}
+                >
+                  {item.paused ? "paused " : ""}
+                  {item.title}
+                </button>
+              ))}
           </div>
         ))}
       </section>
-      <Detail ticket={ticket} onAct={(action, body) => act(projectId, selected, action, body).then(() => refresh())} />
+      <Detail
+        ticket={ticket}
+        onAct={(action, body) => act(projectId, selected, action, body).then(() => refresh())}
+      />
     </main>
   );
 }
@@ -63,7 +120,19 @@ function Graph({ state }: { state: ProjectState | null }) {
   return (
     <div>
       <h2>Dependencies</h2>
-      {items.map((item) => <p key={item.id}>{item.id} {item.kind}: {item.parentBranch} → {item.childBranch}, PR base {item.prBase}</p>)}
+      {state?.proposal?.models ? (
+        <p>
+          Models:{" "}
+          {Object.entries(state.proposal.models)
+            .map(([stage, model]) => `${stage} ${model}`)
+            .join(", ")}
+        </p>
+      ) : null}
+      {items.map((item) => (
+        <p key={item.id}>
+          {item.id} {item.kind}: {item.parentBranch} → {item.childBranch}, PR base {item.prBase}
+        </p>
+      ))}
     </div>
   );
 }

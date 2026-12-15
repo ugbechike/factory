@@ -2,10 +2,12 @@ export type DoctorCheck = { name: string; status: "pass" | "fail" | "warn"; deta
 
 export type NamedCheck = { ok: boolean; detail: string };
 
+export type ModelAccess = { verified: boolean; ok: boolean; detail: string };
+
 export type DoctorProbes = {
   claudeVersion: () => Promise<string>;
   authStatus: () => Promise<NamedCheck>;
-  reviewModel: () => Promise<NamedCheck>;
+  modelAccess: () => Promise<ModelAccess>;
   ghAuth: () => Promise<NamedCheck>;
   linear: () => Promise<NamedCheck>;
   skillsInstalled: () => Promise<boolean>;
@@ -19,9 +21,10 @@ export async function runDoctor(
     ok: false,
     detail: "Claude auth status failed.",
   });
-  const review = await capture(probes.reviewModel, {
+  const access = await capture(probes.modelAccess, {
+    verified: true,
     ok: false,
-    detail: "Review model probe failed.",
+    detail: "Model access probe failed.",
   });
   const github = await capture(probes.ghAuth, {
     ok: false,
@@ -39,7 +42,11 @@ export async function runDoctor(
       detail: version || "Claude version check failed.",
     },
     { name: "claude-auth", status: auth.ok ? "pass" : "fail", detail: auth.detail },
-    { name: "review-model", status: review.ok ? "pass" : "fail", detail: review.detail },
+    {
+      name: "model-access",
+      status: !access.verified ? "warn" : access.ok ? "pass" : "fail",
+      detail: access.detail,
+    },
     { name: "github", status: github.ok ? "pass" : "warn", detail: github.detail },
     { name: "linear", status: linear.ok ? "pass" : "warn", detail: linear.detail },
     {

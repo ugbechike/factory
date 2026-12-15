@@ -39,6 +39,11 @@ export type BranchPlan = {
   approved: boolean;
 };
 
+export type ModelStage =
+  "discovery" | "planning" | "plan_review" | "implementation" | "code_review";
+
+export type StageModels = Record<ModelStage, string>;
+
 export type SessionRole = "planner" | "plan-reviewer" | "implementer" | "code-reviewer";
 
 export type SessionRef = { role: SessionRole; id: string; model: string };
@@ -68,9 +73,14 @@ export type Ticket = {
   pr?: PullRequestRef;
   repairLoops: number;
   revisionNote?: string;
+  stageModels?: Partial<StageModels>;
   attention?: { reason: AttentionReason; detail: string };
   paused: boolean;
-  agent: { status: "idle" | "running" | "interrupted" | "failed" | "succeeded"; pid?: number; startedAt?: string };
+  agent: {
+    status: "idle" | "running" | "interrupted" | "failed" | "succeeded";
+    pid?: number;
+    startedAt?: string;
+  };
   metrics: {
     startedAt?: string;
     stageEnteredAt: string;
@@ -101,6 +111,7 @@ export type BatchProposal = {
   items: BatchItem[];
   order: string[];
   approved: boolean;
+  models?: StageModels;
 };
 
 export type ProjectState = {
@@ -137,5 +148,7 @@ export type TicketEvent =
   | { type: "pr_merged" }
   | { type: "pause" }
   | { type: "resume" }
+  | { type: "model_rejected"; stage: ModelStage; model: string }
+  | { type: "replace_model"; stage: ModelStage; model: string }
   | { type: "agent_started"; pid?: number }
   | { type: "escalate"; reason: AttentionReason; detail: string };
