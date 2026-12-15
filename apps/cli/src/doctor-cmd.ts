@@ -3,59 +3,120 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { runDoctor } from "@factory/claude-adapter";
+import {
+  readClaudeLogin,
+  readReviewProbe,
+  runDoctor,
+  type CommandOutput,
+  type DoctorCheck,
+} from "@factory/claude-adapter";
 import { loadConfig } from "@factory/persistence";
+import { readLinearMcp } from "./mcp-linear.ts";
 
-const exec = promisify(execFile);
+const defaultRun = promisify(execFile);
 
-export async function doctorCommand() {
-  const config = loadConfig();
+export type CommandRunner = (
+  command: string,
+  args: string[],
+  options?: { timeout?: number },
+) => Promise<{ stdout: string; stderr: string }>;
+
+type DoctorIo = {
+  run?: CommandRunner;
+  config?: { reviewModel: string };
+  log?: (line: string) => void;
+  skillsInstalled?: () => Promise<boolean>;
+};
+
+export async function doctorCommand(
+  io: DoctorIo = {},
+): Promise<{ ok: boolean; checks: DoctorCheck[] }> {
+  const run =
+    io.run ??
+    ((command, args, options) => defaultRun(command, args, { encoding: "utf8", ...options }));
+  const model = io.config?.reviewModel ?? loadConfig().reviewModel;
+  const log = io.log ?? ((line: string) => console.log(line));
   const report = await runDoctor({
-    claudeVersion: async () => (await exec("claude", ["--version"])).stdout.trim(),
-    authStatus: async () => (await exec("claude", ["auth", "status"])).stdout,
-    probe: () => probe(config.reviewModel),
-    ghAuth: async () => {
-      try {
-        const { stdout } = await exec("gh", ["auth", "status"]);
-        return { ok: !stdout.includes("invalid"), detail: stdout.trim() };
-      } catch (error) {
-        const failed = error as { stderr?: string };
-        return { ok: false, detail: failed.stderr || "gh auth status failed" };
-      }
+    claudeVersion: async () => {
+      const result = await capture(run, "claude", ["--version"]);
+      return result.failed ? "" : (result.stdout ?? "").trim();
     },
-    linearConfigured: async () => {
-      try {
-        const { stdout } = await exec("claude", ["mcp", "list"]);
-        return /linear/i.test(stdout) && !/needs authentication/i.test(stdout);
-      } catch {
-        return false;
-      }
-    },
-    skillsInstalled: async () => existsSync(join(process.env.FACTORY_CLAUDE_DIR ?? join(homedir(), ".claude"), "skills", "factory", "SKILL.md")),
+    authStatus: async () => readClaudeLogin(await capture(run, "claude", ["auth", "status"])),
+    reviewModel: async () =>
+      readReviewProbe(model, await capture(run, "claude", reviewArgs(model), 60_000)),
+    ghAuth: async () => github(await capture(run, "gh", ["auth", "status"])),
+    linear: async () => linear(await capture(run, "claude", ["mcp", "list"])),
+    skillsInstalled: io.skillsInstalled ?? defaultSkills,
   });
-  for (const check of report.checks) console.log(`${check.status.toUpperCase()} ${check.name}: ${check.detail}`);
-  console.log(report.ok ? "factory doctor: ready" : "factory doctor: not ready");
+  for (const check of report.checks)
+    log(`${check.status.toUpperCase()} ${check.name}: ${check.detail}`);
+  log(report.ok ? "factory doctor: ready" : "factory doctor: not ready");
   process.exitCode = report.ok ? 0 : 1;
+  return report;
 }
 
-async function probe(model: string) {
+function reviewArgs(model: string): string[] {
+  return [
+    "--print",
+    "--output-format",
+    "json",
+    "--model",
+    model,
+    "--permission-mode",
+    "plan",
+    "--tools",
+    "",
+    "--max-budget-usd",
+    "0.05",
+    "Reply with the single word ready",
+  ];
+}
+
+async function capture(
+  run: CommandRunner,
+  command: string,
+  args: string[],
+  timeout?: number,
+): Promise<CommandOutput> {
   try {
-    const { stdout } = await exec("claude", ["--print", "--output-format", "json", "--model", model, "--permission-mode", "plan", "--tools", "", "--max-budget-usd", "0.05", "Reply with the single word ready"], { timeout: 60_000 });
-    return parseProbe(stdout);
+    const result = await run(command, args, timeout ? { timeout } : undefined);
+    return {
+      stdout: result.stdout ?? "",
+      stderr: result.stderr ?? "",
+      failed: false,
+      code: 0,
+      timedOut: false,
+    };
   } catch (error) {
-    const failed = error as { stdout?: string };
-    if (failed.stdout?.trim().startsWith("{")) return parseProbe(failed.stdout);
-    return { ok: false, authExpired: false, modelMissing: false, sessionId: "" };
+    const failed = error as CommandOutput & { message?: string; killed?: boolean };
+    const message = failed.message ?? "";
+    return {
+      stdout: failed.stdout ?? "",
+      stderr: failed.stderr ?? "",
+      failed: true,
+      code: failed.code ?? null,
+      signal: failed.signal ?? null,
+      timedOut:
+        failed.killed === true ||
+        failed.code === "ETIMEDOUT" ||
+        /timed out|ETIMEDOUT/i.test(message),
+    };
   }
 }
 
-function parseProbe(stdout: string) {
-  const parsed = JSON.parse(stdout) as { is_error?: boolean; api_error_status?: number; result?: string; session_id?: string };
-  const text = parsed.result ?? "";
-  return {
-    ok: parsed.is_error !== true,
-    authExpired: parsed.api_error_status === 401 || /authenticate/i.test(text),
-    modelMissing: /unknown model|invalid model/i.test(text),
-    sessionId: parsed.session_id ?? "",
-  };
+function github(result: CommandOutput): { ok: boolean; detail: string } {
+  const ok = !result.failed && !/invalid/i.test(`${result.stdout ?? ""}\n${result.stderr ?? ""}`);
+  return { ok, detail: ok ? "GitHub CLI is authenticated" : "GitHub CLI is not authenticated" };
+}
+
+function linear(result: CommandOutput): { ok: boolean; detail: string } {
+  if (!(result.stdout ?? "").trim())
+    return { ok: false, detail: "Linear MCP status could not be read." };
+  const status = readLinearMcp(result.stdout ?? "");
+  return { ok: status.connected, detail: status.detail };
+}
+
+function defaultSkills(): Promise<boolean> {
+  const root = process.env.FACTORY_CLAUDE_DIR ?? join(homedir(), ".claude");
+  return Promise.resolve(existsSync(join(root, "skills", "factory", "SKILL.md")));
 }

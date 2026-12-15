@@ -28,6 +28,6 @@ The server listens on `127.0.0.1` only. Mutating requests need the bearer token 
 
 ## Commands
 
-`factory doctor` checks the Claude version, a live auth probe, the review model, GitHub CLI auth, Linear MCP, and whether the factory skill is installed.
+`factory doctor` checks the Claude version, Claude login from `claude auth status`, a live probe of the configured review model, GitHub CLI auth, Linear MCP, and whether the factory skill is installed. Linear and GitHub do not block readiness. A failed review-model probe does.
 
 `factory pick` is read-only. `factory approve-batch` records approval and lets the worker create branches. `factory approve <id> --revision <n>` releases implementation.

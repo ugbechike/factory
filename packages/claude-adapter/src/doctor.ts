@@ -1,31 +1,60 @@
 export type DoctorCheck = { name: string; status: "pass" | "fail" | "warn"; detail: string };
 
+export type NamedCheck = { ok: boolean; detail: string };
+
 export type DoctorProbes = {
   claudeVersion: () => Promise<string>;
-  authStatus: () => Promise<string>;
-  probe: () => Promise<{ ok: boolean; authExpired: boolean; modelMissing: boolean; sessionId: string }>;
-  ghAuth: () => Promise<{ ok: boolean; detail: string }>;
-  linearConfigured: () => Promise<boolean>;
+  authStatus: () => Promise<NamedCheck>;
+  reviewModel: () => Promise<NamedCheck>;
+  ghAuth: () => Promise<NamedCheck>;
+  linear: () => Promise<NamedCheck>;
   skillsInstalled: () => Promise<boolean>;
 };
 
-export async function runDoctor(probes: DoctorProbes): Promise<{ ok: boolean; checks: DoctorCheck[] }> {
-  const version = await probes.claudeVersion();
-  const probe = await probes.probe();
-  await probes.authStatus();
-  const github = await probes.ghAuth();
-  const linear = await probes.linearConfigured();
-  const skills = await probes.skillsInstalled();
+export async function runDoctor(
+  probes: DoctorProbes,
+): Promise<{ ok: boolean; checks: DoctorCheck[] }> {
+  const version = await capture(probes.claudeVersion, "");
+  const auth = await capture(probes.authStatus, {
+    ok: false,
+    detail: "Claude auth status failed.",
+  });
+  const review = await capture(probes.reviewModel, {
+    ok: false,
+    detail: "Review model probe failed.",
+  });
+  const github = await capture(probes.ghAuth, {
+    ok: false,
+    detail: "GitHub CLI is not authenticated",
+  });
+  const linear = await capture(probes.linear, {
+    ok: false,
+    detail: "Linear MCP status could not be read.",
+  });
+  const skills = await capture(probes.skillsInstalled, false);
   const checks: DoctorCheck[] = [
-    { name: "claude-version", status: "pass", detail: version },
     {
-      name: "claude-auth",
-      status: probe.ok ? "pass" : "fail",
-      detail: probe.authExpired ? "OAuth token expired. Run claude auth login." : probe.ok ? "authenticated" : "Claude probe failed",
+      name: "claude-version",
+      status: version ? "pass" : "fail",
+      detail: version || "Claude version check failed.",
     },
+    { name: "claude-auth", status: auth.ok ? "pass" : "fail", detail: auth.detail },
+    { name: "review-model", status: review.ok ? "pass" : "fail", detail: review.detail },
     { name: "github", status: github.ok ? "pass" : "warn", detail: github.detail },
-    { name: "linear", status: linear ? "pass" : "warn", detail: linear ? "Linear MCP is connected" : "Linear MCP is not connected" },
-    { name: "skills", status: skills ? "pass" : "warn", detail: skills ? "factory skills installed" : "factory skills are not installed" },
+    { name: "linear", status: linear.ok ? "pass" : "warn", detail: linear.detail },
+    {
+      name: "skills",
+      status: skills ? "pass" : "warn",
+      detail: skills ? "factory skills installed" : "factory skills are not installed",
+    },
   ];
   return { ok: checks.every((check) => check.status !== "fail"), checks };
+}
+
+async function capture<T>(fn: () => Promise<T>, fallback: T): Promise<T> {
+  try {
+    return await fn();
+  } catch {
+    return fallback;
+  }
 }
